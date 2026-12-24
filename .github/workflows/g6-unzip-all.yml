@@ -1,0 +1,40 @@
+name: g6-unzip-all
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        required: true
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and unzip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/packs
+          gh release download "${{ inputs.tag }}" --pattern '*.zip' --dir /tmp/packs
+          python3 - <<'PY'
+          import zipfile, glob, re, os
+          MAP={'219':'721789774852','221':'1061611294561','224':'887968469247','258':'1006225246647'}
+          done=skip=0
+          for z in sorted(glob.glob('/tmp/packs/*.zip')):
+              m=re.search(r'(?:hero|detail|reserve|rating)(\d+)', os.path.basename(z))
+              if not m or m.group(1) not in MAP:
+                  print('SKIP', z); skip+=1; continue
+              dest=f"g6-12.1/{MAP[m.group(1)]}"
+              os.makedirs(dest, exist_ok=True)
+              with zipfile.ZipFile(z) as zf: zf.extractall(dest)
+              done+=1
+          print(f'DONE packs={done} SKIP={skip}')
+          PY
+      - name: Commit
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -A
+          git commit -m "unzip-all ${{ inputs.tag }}" || echo "nothing to commit"
+          git push
